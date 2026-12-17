@@ -7,6 +7,7 @@ interface AccountStore {
   loading: boolean;
   selectedIds: number[];
   searchQuery: string;
+  soldFilter: 'all' | 'available' | 'sold';
   pagination: { page: number; pageSize: number; total: number };
   fetchAccounts: () => Promise<void>;
   refreshAccountsSilent: () => Promise<void>;
@@ -18,6 +19,7 @@ interface AccountStore {
   exportAccounts: (req: ExportRequest) => Promise<string>;
   setSelectedIds: (ids: number[]) => void;
   setSearchQuery: (q: string) => void;
+  setSoldFilter: (f: 'all' | 'available' | 'sold') => void;
   setPage: (page: number) => void;
   setPageSize: (size: number) => void;
 }
@@ -27,13 +29,14 @@ export const useAccountStore = create<AccountStore>((set, get) => ({
   loading: false,
   selectedIds: [],
   searchQuery: '',
+  soldFilter: 'all',
   pagination: { page: 1, pageSize: 20, total: 0 },
 
   fetchAccounts: async () => {
     set({ loading: true });
     try {
       const { page, pageSize } = get().pagination;
-      const data = await accountApi.list({ page, pageSize, search: get().searchQuery });
+      const data = await accountApi.list({ page, pageSize, search: get().searchQuery, soldStatus: get().soldFilter });
       set({ accounts: data.list, pagination: { page: data.page, pageSize: data.pageSize, total: data.total } });
     } finally {
       set({ loading: false });
@@ -43,12 +46,13 @@ export const useAccountStore = create<AccountStore>((set, get) => ({
   refreshAccountsSilent: async () => {
     try {
       const { page, pageSize } = get().pagination;
-      const data = await accountApi.list({ page, pageSize, search: get().searchQuery });
+      const data = await accountApi.list({ page, pageSize, search: get().searchQuery, soldStatus: get().soldFilter });
       set(state => ({
         accounts: state.accounts.map(acc => {
           const fresh = data.list.find(a => a.id === acc.id);
           return fresh ?? acc;
         }),
+        pagination: { page: data.page, pageSize: data.pageSize, total: data.total },
       }));
     } catch {
       // 静默失败，不影响用户操作
@@ -91,6 +95,10 @@ export const useAccountStore = create<AccountStore>((set, get) => ({
 
   setSelectedIds: (ids) => set({ selectedIds: ids }),
   setSearchQuery: (q) => { set({ searchQuery: q }); get().fetchAccounts(); },
+  setSoldFilter: (f) => {
+    set(s => ({ soldFilter: f, pagination: { ...s.pagination, page: 1 } }));
+    get().fetchAccounts();
+  },
   setPage: (page) => { set(s => ({ pagination: { ...s.pagination, page } })); get().fetchAccounts(); },
   setPageSize: (size) => { set(s => ({ pagination: { ...s.pagination, pageSize: size, page: 1 } })); get().fetchAccounts(); },
 }));

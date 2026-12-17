@@ -4,6 +4,8 @@ import { ALL_COLUMNS } from './AccountTable';
 interface Props {
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  soldFilter: 'all' | 'available' | 'sold';
+  onSoldFilterChange: (f: 'all' | 'available' | 'sold') => void;
   selectedCount: number;
   onFileImport: () => void;
   onPasteImport: () => void;
@@ -71,7 +73,7 @@ function ColumnSettingsDropdown({ visibleColumns, onColumnsChange }: { visibleCo
 }
 
 export default function AccountToolbar({
-  searchQuery, onSearchChange, selectedCount,
+  searchQuery, onSearchChange, soldFilter, onSoldFilterChange, selectedCount,
   onFileImport, onPasteImport, onExportSelected, onExportAll,
   onDeleteSelected, onDeleteAll,
   visibleColumns, onColumnsChange,
@@ -91,6 +93,18 @@ export default function AccountToolbar({
           className="w-full pl-9 pr-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
       </div>
+
+      {/* 出售状态筛选 */}
+      <select
+        aria-label="出售状态筛选"
+        value={soldFilter}
+        onChange={e => onSoldFilterChange(e.target.value as 'all' | 'available' | 'sold')}
+        className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+      >
+        <option value="all">全部邮箱</option>
+        <option value="available">未售出</option>
+        <option value="sold">已售出</option>
+      </select>
 
       <div className="flex items-center gap-1.5 flex-wrap">
         {/* Import buttons */}

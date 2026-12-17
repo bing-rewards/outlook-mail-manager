@@ -27,10 +27,12 @@ interface Props {
   onEdit: () => void;
   onToggleTag: (tagId: number) => void;
   onViewMail: (mailbox: 'INBOX' | 'Junk') => void;
+  onMarkSold: () => void;
+  onMarkAvailable: () => void;
   onDelete: () => void;
 }
 
-export default function ContextMenu({ x, y, account, tags, onClose, onCopyEmail, onCopyPassword, onCopyToken, onEdit, onToggleTag, onViewMail, onDelete }: Props) {
+export default function ContextMenu({ x, y, account, tags, onClose, onCopyEmail, onCopyPassword, onCopyToken, onEdit, onToggleTag, onViewMail, onMarkSold, onMarkAvailable, onDelete }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
   const accountTagIds = (account.tags || []).map(t => t.id);
 
@@ -66,6 +68,10 @@ export default function ContextMenu({ x, y, account, tags, onClose, onCopyEmail,
     { separator: true },
     { label: '查看收件箱', onClick: () => onViewMail('INBOX'), icon: <MailIcon /> },
     { label: '查看垃圾邮件', onClick: () => onViewMail('Junk'), icon: <MailIcon /> },
+    { separator: true },
+    account.sold_status === 'sold'
+      ? { label: '取消出售标记', onClick: onMarkAvailable, icon: <UndoIcon /> }
+      : { label: '标记为已售出', onClick: onMarkSold, icon: <SoldIcon /> },
     { separator: true },
     { label: '删除', onClick: onDelete, danger: true, icon: <DeleteIcon /> },
   ];
@@ -158,6 +164,22 @@ function DeleteIcon() {
   return (
     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+    </svg>
+  );
+}
+
+function SoldIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+    </svg>
+  );
+}
+
+function UndoIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
     </svg>
   );
 }

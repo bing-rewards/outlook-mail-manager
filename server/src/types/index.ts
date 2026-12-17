@@ -7,6 +7,11 @@ export interface Account {
   refresh_token: string;
   remark: string;
   status: 'active' | 'inactive' | 'error';
+  sold_status: 'available' | 'sold';
+  sold_at: string | null;
+  sale_order_id: number | null;
+  buyer_name?: string | null;
+  buyer_id?: string | null;
   last_synced_at: string | null;
   token_refreshed_at: string | null;
   next_token_refresh_at?: number | null;
@@ -121,3 +126,73 @@ export interface Tag {
 export interface AccountWithTags extends Account {
   tags: Tag[];
 }
+
+// ============ 自动发货（闲鱼卡券对接） ============
+
+/** 闲鱼卡券 POST 请求体中可能出现的字段（全部可选，占位符未替换时为字面量） */
+export interface DeliveryCardRequest {
+  order_id?: unknown;
+  item_id?: unknown;
+  item_detail?: unknown;
+  order_amount?: unknown;
+  order_quantity?: unknown;
+  spec_name?: unknown;
+  spec_value?: unknown;
+  cookie_id?: unknown;
+  buyer_id?: unknown;
+  buyer_name?: unknown;
+  timestamp?: unknown;
+  [key: string]: unknown;
+}
+
+/** 出售记录 */
+export interface SaleOrderItem {
+  id: number;
+  sale_order_id: number;
+  account_id: number | null;
+  account_email: string;
+  seq: number;
+  created_at: string;
+}
+
+export interface SaleOrder {
+  id: number;
+  order_id: string;
+  account_id: number | null;
+  account_email: string;
+  buyer_id: string;
+  buyer_name: string;
+  cookie_id: string;
+  item_id: string;
+  item_detail: string;
+  spec_name: string;
+  spec_value: string;
+  order_amount: string;
+  order_quantity: string;
+  requested_quantity: number;
+  delivered_count: number;
+  delivery_content: string;
+  request_raw: string;
+  request_ip: string;
+  request_count: number;
+  status: 'delivered' | 'revoked';
+  created_at: string;
+  updated_at: string;
+  items?: SaleOrderItem[];
+}
+
+export interface SaleOrderStats {
+  total: number;
+  today: number;
+  revoked: number;
+  soldAccounts: number;
+  availableAccounts: number;
+}
+
+export interface DeliverySettings {
+  enabled: boolean;
+  apiKey: string;
+  separator: string;
+  endpoint: string;
+}
+

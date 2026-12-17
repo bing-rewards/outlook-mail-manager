@@ -5,19 +5,33 @@ import { nextRefreshAt } from './TokenRefresh';
 
 const tagModel = new TagModel();
 
+export interface AccountListFilter {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  soldStatus?: 'all' | 'available' | 'sold';
+}
+
 export class AccountModel {
-  list(page = 1, pageSize = 20, search = ''): PaginatedResponse<Account> {
+  list(page = 1, pageSize = 20, search = '', soldStatus: AccountListFilter['soldStatus'] = 'all'): PaginatedResponse<Account> {
     const offset = (page - 1) * pageSize;
-    let where = '';
+    const conditions: string[] = [];
     const params: any[] = [];
     if (search) {
-      where = 'WHERE a.email LIKE ?';
+      conditions.push('a.email LIKE ?');
       params.push(`%${search}%`);
     }
+    if (soldStatus === 'sold' || soldStatus === 'available') {
+      conditions.push('a.sold_status = ?');
+      params.push(soldStatus);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const total = (db.prepare(`SELECT COUNT(*) as c FROM accounts a ${where}`).get(...params) as any).c;
     const list = db.prepare(`
-      SELECT a.*, ${nextRefreshAt} AS next_token_refresh_at
+      SELECT a.*, ${nextRefreshAt} AS next_token_refresh_at,
+        so.buyer_name AS buyer_name, so.buyer_id AS buyer_id
       FROM accounts a CROSS JOIN token_refresh_settings s
+      LEFT JOIN sale_orders so ON so.id = a.sale_order_id
       ${where} ORDER BY a.id DESC LIMIT ? OFFSET ?
     `).all(...params, pageSize, offset) as Account[];
     const listWithTags = list.map(acc => ({
@@ -29,8 +43,11 @@ export class AccountModel {
 
   getById(id: number): Account | undefined {
     const acc = db.prepare(`
-      SELECT a.*, ${nextRefreshAt} AS next_token_refresh_at
-      FROM accounts a CROSS JOIN token_refresh_settings s WHERE a.id = ?
+      SELECT a.*, ${nextRefreshAt} AS next_token_refresh_at,
+        so.buyer_name AS buyer_name, so.buyer_id AS buyer_id
+      FROM accounts a CROSS JOIN token_refresh_settings s
+      LEFT JOIN sale_orders so ON so.id = a.sale_order_id
+      WHERE a.id = ?
     `).get(id) as Account | undefined;
     if (!acc) return undefined;
     return { ...acc, tags: tagModel.getTagsByAccountId(acc.id) } as any;

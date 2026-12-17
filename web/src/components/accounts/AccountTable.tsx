@@ -17,19 +17,35 @@ export const ALL_COLUMNS = [
   { key: 'refresh_token', label: '令牌', defaultVisible: false },
   { key: 'status', label: '状态', defaultVisible: true },
   { key: 'token_status', label: 'Token', defaultVisible: true },
+  { key: 'sold_status', label: '出售状态', defaultVisible: true },
+  { key: 'buyer', label: '买家', defaultVisible: true },
+  { key: 'sold_at', label: '出售时间', defaultVisible: false },
   { key: 'actions', label: '操作', defaultVisible: true },
 ] as const;
 
 export type ColumnKey = (typeof ALL_COLUMNS)[number]['key'];
 
 export const COLUMN_STORAGE_KEY = 'account-visible-columns';
+const KNOWN_COLUMNS_KEY = 'account-known-columns';
 
 export function getDefaultVisibleColumns(): string[] {
-  const saved = localStorage.getItem(COLUMN_STORAGE_KEY);
-  if (saved) {
-    try { return JSON.parse(saved); } catch { /* ignore */ }
+  const allKeys = ALL_COLUMNS.map(c => c.key) as string[];
+  let saved: string[] = [];
+  let known: string[] = [];
+  try { saved = JSON.parse(localStorage.getItem(COLUMN_STORAGE_KEY) || '[]'); } catch { /* ignore */ }
+  try { known = JSON.parse(localStorage.getItem(KNOWN_COLUMNS_KEY) || '[]'); } catch { /* ignore */ }
+
+  // 首次访问：使用默认列
+  if (!Array.isArray(saved) || saved.length === 0) {
+    localStorage.setItem(KNOWN_COLUMNS_KEY, JSON.stringify(allKeys));
+    return ALL_COLUMNS.filter(c => c.defaultVisible).map(c => c.key);
   }
-  return ALL_COLUMNS.filter(c => c.defaultVisible).map(c => c.key);
+
+  // 新增的列（老用户没见过）按默认值补进来，不覆盖用户已有选择
+  const added = ALL_COLUMNS.filter(c => c.defaultVisible && !known.includes(c.key)).map(c => c.key);
+  const merged = [...new Set([...saved.filter(k => allKeys.includes(k)), ...added])];
+  localStorage.setItem(KNOWN_COLUMNS_KEY, JSON.stringify(allKeys));
+  return merged;
 }
 
 interface Props {
@@ -43,6 +59,8 @@ interface Props {
   visibleColumns: string[];
   tags: Tag[];
   onToggleTag: (accountId: number, tagId: number) => void;
+  onMarkSold: (account: Account) => void;
+  onMarkAvailable: (account: Account) => void;
 }
 
 
@@ -81,7 +99,7 @@ function CopyCell({ text, children, className = '' }: { text: string; children: 
   );
 }
 
-export default function AccountTable({ accounts, selectedIds, onSelectIds, onEdit, onDelete, onViewMail, loading, visibleColumns, tags, onToggleTag }: Props) {
+export default function AccountTable({ accounts, selectedIds, onSelectIds, onEdit, onDelete, onViewMail, loading, visibleColumns, tags, onToggleTag, onMarkSold, onMarkAvailable }: Props) {
   const [now, setNow] = useState(Date.now);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>(null);
@@ -132,6 +150,33 @@ export default function AccountTable({ accounts, selectedIds, onSelectIds, onEdi
     return (
       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${map[status]}`}>
         {label[status]}
+      </span>
+    );
+  };
+
+  const soldBadge = (account: Account) => {
+    if (account.sold_status === 'sold') {
+      return (
+        <span
+          className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+          title={account.sold_at ? `售出于 ${new Date(account.sold_at).toLocaleString('zh-CN')}` : '已售出'}
+        >
+          已售出
+        </span>
+      );
+    }
+    // 未售出但状态异常/停用的账号不会被自动发货选中，给出提示
+    const notDeliverable = account.status !== 'active';
+    return (
+      <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+          notDeliverable
+            ? 'bg-zinc-100 text-zinc-500 dark:bg-zinc-700 dark:text-zinc-400'
+            : 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+        }`}
+        title={notDeliverable ? '未售出，但账号状态非正常，不会被自动发货选中' : '可发货库存'}
+      >
+        {notDeliverable ? '未售出·不可发' : '未售出'}
       </span>
     );
   };
@@ -223,6 +268,15 @@ export default function AccountTable({ accounts, selectedIds, onSelectIds, onEdi
             {isVisible('token_status') && (
               <SortHeader label="Token" sortKey="token_refreshed_at" currentKey={sortKey} currentDir={sortDir} onSort={handleSort} className="min-w-[80px]" />
             )}
+            {isVisible('sold_status') && (
+              <th className="min-w-[90px] text-left py-3 px-3 font-medium text-zinc-500 dark:text-zinc-400">出售状态</th>
+            )}
+            {isVisible('buyer') && (
+              <th className="min-w-[140px] text-left py-3 px-3 font-medium text-zinc-500 dark:text-zinc-400">买家</th>
+            )}
+            {isVisible('sold_at') && (
+              <th className="min-w-[150px] text-left py-3 px-3 font-medium text-zinc-500 dark:text-zinc-400">出售时间</th>
+            )}
             <th className="px-3 py-3 text-left font-medium text-zinc-500 dark:text-zinc-400 whitespace-nowrap">下次刷新</th>
             {isVisible('actions') && (
               <th className="min-w-[100px] text-right py-3 px-3 font-medium text-zinc-500 dark:text-zinc-400">操作</th>
@@ -233,7 +287,9 @@ export default function AccountTable({ accounts, selectedIds, onSelectIds, onEdi
           {sortedAccounts.map((account, index) => (
             <tr
               key={account.id}
-              className="border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors"
+              className={`border-b border-zinc-100 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors ${
+                account.sold_status === 'sold' ? 'bg-amber-50/40 dark:bg-amber-950/10' : ''
+              }`}
               onContextMenu={e => {
                 e.preventDefault();
                 setContextMenu({ x: e.clientX, y: e.clientY, account });
@@ -309,6 +365,32 @@ export default function AccountTable({ accounts, selectedIds, onSelectIds, onEdi
               {isVisible('token_status') && (
                 <td className="py-3 px-3 text-center">{tokenStatusBadge(account)}</td>
               )}
+              {isVisible('sold_status') && (
+                <td className="py-3 px-3">{soldBadge(account)}</td>
+              )}
+              {isVisible('buyer') && (
+                <td className="py-3 px-3">
+                  {account.buyer_name || account.buyer_id ? (
+                    <div className="max-w-[180px]">
+                      <span className="text-zinc-900 dark:text-zinc-100 text-sm truncate block" title={account.buyer_name || ''}>
+                        {account.buyer_name || '—'}
+                      </span>
+                      {account.buyer_id && (
+                        <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono truncate block" title={account.buyer_id}>
+                          {account.buyer_id}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-zinc-400 text-xs">—</span>
+                  )}
+                </td>
+              )}
+              {isVisible('sold_at') && (
+                <td className="py-3 px-3 whitespace-nowrap text-xs text-zinc-600 dark:text-zinc-400 tabular-nums">
+                  {account.sold_at ? new Date(account.sold_at).toLocaleString('zh-CN') : '—'}
+                </td>
+              )}
               <td className="px-3 py-3 whitespace-nowrap text-zinc-600 dark:text-zinc-400">
                 {account.next_token_refresh_at == null
                   ? (account.status === 'inactive' ? '已停用' : '未开启')
@@ -348,6 +430,8 @@ export default function AccountTable({ accounts, selectedIds, onSelectIds, onEdi
           onEdit={() => onEdit(contextMenu.account)}
           onToggleTag={(tagId) => onToggleTag(contextMenu.account.id, tagId)}
           onViewMail={(mailbox) => onViewMail(contextMenu.account, mailbox)}
+          onMarkSold={() => onMarkSold(contextMenu.account)}
+          onMarkAvailable={() => onMarkAvailable(contextMenu.account)}
           onDelete={() => onDelete(contextMenu.account.id)}
         />
       )}

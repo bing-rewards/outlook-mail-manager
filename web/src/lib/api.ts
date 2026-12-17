@@ -1,5 +1,9 @@
 import type { ApiResponse, PaginatedResponse, Account, MailMessage, Proxy, ImportRequest, ImportResult, ExportRequest, DashboardStats, ProxyTestResult, FetchMailsResult, Tag, ImportPreviewResult } from '../types';
 import type { TokenRefreshLogEntry, TokenRefreshSettings } from '../types';
+import type {
+  SaleOrder, SaleOrderStats, DeliverySettings, AdminUser, AuthStatus,
+  LoginResult, SessionInfo, NotificationSettings,
+} from '../types';
 
 const API_BASE = '/api';
 
@@ -19,9 +23,15 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${url}`, { ...options, headers });
 
   if (res.status === 401) {
-    localStorage.removeItem('auth_token');
-    window.dispatchEvent(new Event('auth-required'));
-    throw new Error('Unauthorized');
+    // 登录流程本身的 401（密码错误、验证码错误）不触发全局登出
+    const isAuthFlow = url.startsWith('/auth/login') || url.startsWith('/auth/verify-totp')
+      || url.startsWith('/auth/setup');
+    if (!isAuthFlow) {
+      localStorage.removeItem('auth_token');
+      window.dispatchEvent(new Event('auth-required'));
+    }
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message || '登录已失效');
   }
 
   const json: ApiResponse<T> = await res.json();
@@ -30,7 +40,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const accountApi = {
-  list: (params?: { page?: number; pageSize?: number; search?: string }) =>
+  list: (params?: { page?: number; pageSize?: number; search?: string; soldStatus?: 'all' | 'available' | 'sold' }) =>
     request<PaginatedResponse<Account>>(`/accounts?${qs(params)}`),
   create: (data: Partial<Account>) =>
     request<Account>('/accounts', { method: 'POST', body: JSON.stringify(data) }),
@@ -92,10 +102,42 @@ export const dashboardApi = {
 };
 
 export const authApi = {
-  check: () => request<{ required: boolean }>('/auth/check'),
-  login: (password: string) =>
-    request<{ token: string; required: boolean }>('/auth/login', { method: 'POST', body: JSON.stringify({ password }) }),
+  status: () => request<AuthStatus>('/auth/status'),
+  setup: (username: string, password: string) =>
+    request<{ token: string; user: AdminUser }>('/auth/setup', {
+      method: 'POST', body: JSON.stringify({ username, password }),
+    }),
+  login: (username: string, password: string) =>
+    request<LoginResult>('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  verifyTotp: (pendingToken: string, code: string) =>
+    request<LoginResult>('/auth/verify-totp', {
+      method: 'POST', body: JSON.stringify({ pendingToken, code }),
+    }),
+  logout: () => request<{ loggedOut: boolean }>('/auth/logout', { method: 'POST' }),
+  me: () => request<{ user: AdminUser; remainingRecoveryCodes: number }>('/auth/me'),
+  totpSetup: () => request<{ secret: string; uri: string; qrCode: string }>('/auth/totp/setup', { method: 'POST' }),
+  totpEnable: (code: string) =>
+    request<{ recoveryCodes: string[] }>('/auth/totp/enable', { method: 'POST', body: JSON.stringify({ code }) }),
+  totpDisable: (password: string) =>
+    request<{ disabled: boolean }>('/auth/totp/disable', { method: 'POST', body: JSON.stringify({ password }) }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ changed: boolean; kickedSessions: number }>('/auth/change-password', {
+      method: 'POST', body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+  sessions: () => request<{ sessions: SessionInfo[] }>('/auth/sessions'),
+  revokeSession: (id: number) =>
+    request<{ revoked: boolean }>(`/auth/sessions/${id}`, { method: 'DELETE' }),
+  revokeOtherSessions: () =>
+    request<{ revoked: number }>('/auth/sessions/revoke-others', { method: 'POST' }),
 };
+
+export const notificationApi = {
+  get: () => request<NotificationSettings>('/notifications'),
+  save: (data: Partial<NotificationSettings>) =>
+    request<NotificationSettings>('/notifications', { method: 'PUT', body: JSON.stringify(data) }),
+  test: () => request<{ ok: boolean; message: string }>('/notifications/test', { method: 'POST' }),
+};
+
 
 export const tagApi = {
   list: () => request<Tag[]>('/tags'),
@@ -111,3 +153,20 @@ export const tagApi = {
       { method: 'POST', body: JSON.stringify({ tag_ids: tagIds }) }
     ),
 };
+
+export const deliveryApi = {
+  orders: (params?: { page?: number; pageSize?: number; search?: string; status?: 'all' | 'delivered' | 'revoked' }) =>
+    request<PaginatedResponse<SaleOrder>>(`/delivery/orders?${qs(params)}`),
+  stats: () => request<SaleOrderStats>('/delivery/stats'),
+  revoke: (id: number) =>
+    request<{ revoked: boolean; accountIds: number[] }>(`/delivery/orders/${id}/revoke`, { method: 'POST' }),
+  markSold: (accountId: number, data: Record<string, string>) =>
+    request<SaleOrder>(`/delivery/accounts/${accountId}/mark-sold`, { method: 'POST', body: JSON.stringify(data) }),
+  markAvailable: (accountId: number) =>
+    request<{ changed: boolean }>(`/delivery/accounts/${accountId}/mark-available`, { method: 'POST' }),
+  settings: () => request<DeliverySettings>('/delivery/settings'),
+  saveSettings: (data: { enabled?: boolean; separator?: string }) =>
+    request<DeliverySettings>('/delivery/settings', { method: 'PUT', body: JSON.stringify(data) }),
+  rotateKey: () => request<DeliverySettings>('/delivery/settings/rotate-key', { method: 'POST' }),
+};
+

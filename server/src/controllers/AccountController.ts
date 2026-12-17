@@ -8,8 +8,13 @@ const tagModel = new TagModel();
 
 export class AccountController {
   async list(ctx: Context) {
-    const { page = '1', pageSize = '20', search = '' } = ctx.query as Record<string, string>;
-    const data = model.list(parseInt(page), parseInt(pageSize), search);
+    const { page = '1', pageSize = '20', search = '', soldStatus = 'all' } = ctx.query as Record<string, string>;
+    const data = model.list(
+      parseInt(page),
+      parseInt(pageSize),
+      search,
+      soldStatus === 'sold' || soldStatus === 'available' ? soldStatus : 'all',
+    );
     success(ctx, data);
   }
 

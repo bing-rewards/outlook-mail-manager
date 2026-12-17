@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useAccountStore } from '../stores/accounts';
 import { useTagStore } from '../stores/tags';
+import { deliveryApi } from '../lib/api';
 import type { Account } from '../types';
 import AccountToolbar from '../components/accounts/AccountToolbar';
 import AccountTable, { getDefaultVisibleColumns, COLUMN_STORAGE_KEY } from '../components/accounts/AccountTable';
@@ -11,12 +12,13 @@ import PasteImportDialog from '../components/accounts/PasteImportDialog';
 import { MailViewerDialog } from '../components/accounts/MailViewerDialog';
 import BackupRestore from '../components/accounts/BackupRestore';
 import TokenRefreshPanel from '../components/accounts/TokenRefreshPanel';
+import SalesPanel from '../components/accounts/SalesPanel';
 
 export default function Accounts() {
   const {
-    accounts, loading, selectedIds, searchQuery, pagination,
+    accounts, loading, selectedIds, searchQuery, soldFilter, pagination,
     fetchAccounts, createAccount, updateAccount, deleteAccount, batchDelete, importAccounts,
-    exportAccounts, setSelectedIds, setSearchQuery, setPage, setPageSize,
+    exportAccounts, setSelectedIds, setSearchQuery, setSoldFilter, setPage, setPageSize,
     refreshAccountsSilent,
   } = useAccountStore();
 
@@ -117,6 +119,28 @@ export default function Accounts() {
     setMailViewOpen(true);
   };
 
+  const handleMarkSold = async (account: Account) => {
+    if (!confirm(`确定把 ${account.email} 标记为已售出吗？\n标记后它不会再被自动发货选中。`)) return;
+    try {
+      await deliveryApi.markSold(account.id, {});
+      toast.success('已标记为已售出');
+      await fetchAccounts();
+    } catch (e: any) {
+      toast.error(e.message || '标记失败');
+    }
+  };
+
+  const handleMarkAvailable = async (account: Account) => {
+    if (!confirm(`确定取消 ${account.email} 的出售标记吗？\n它会回到未售出库存，关联的出售记录会标为已撤销。`)) return;
+    try {
+      await deliveryApi.markAvailable(account.id);
+      toast.success('已回到未售出库存');
+      await fetchAccounts();
+    } catch (e: any) {
+      toast.error(e.message || '操作失败');
+    }
+  };
+
   const handleToggleTag = async (accountId: number, tagId: number) => {
     const account = accounts.find(a => a.id === accountId);
     if (!account) return;
@@ -173,10 +197,14 @@ export default function Accounts() {
 
       <TokenRefreshPanel onSaved={refreshAccountsSilent} />
 
+      <SalesPanel onChanged={fetchAccounts} />
+
       {/* Toolbar */}
       <AccountToolbar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        soldFilter={soldFilter}
+        onSoldFilterChange={setSoldFilter}
         selectedCount={selectedIds.length}
         onFileImport={() => setImportOpen(true)}
         onPasteImport={() => setPasteOpen(true)}
@@ -201,6 +229,8 @@ export default function Accounts() {
           visibleColumns={visibleColumns}
           tags={tags}
           onToggleTag={handleToggleTag}
+          onMarkSold={handleMarkSold}
+          onMarkAvailable={handleMarkAvailable}
         />
       </div>
 

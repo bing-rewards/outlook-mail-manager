@@ -5,6 +5,7 @@ import { GraphApiService } from './GraphApiService';
 import { ImapService } from './ImapService';
 import { FetchMailsResult } from '../types';
 import logger from '../utils/logger';
+import { notify } from './NotificationService';
 
 const accountModel = new AccountModel();
 const cacheModel = new MailCacheModel();
@@ -54,6 +55,15 @@ export class MailService {
 
       // 两种方式都失败，标记账户为 error
       accountModel.markError(accountId);
+
+      // 邮箱失效会影响自动发货（error 状态不会再被分配），需要提醒
+      await notify({
+        category: 'account',
+        level: 'error',
+        title: '邮箱收信失败，已标记为异常',
+        content: `邮箱：${account.email}\n错误：${err.message}\n\nGraph API 与 IMAP 均失败，账号已标记为异常状态，不会再被自动发货选中。`,
+        dedupeKey: `mail-fail-${accountId}`,
+      });
 
       // 返回缓存
       const cached = cacheModel.getByAccount(accountId, mailbox, 1, top);

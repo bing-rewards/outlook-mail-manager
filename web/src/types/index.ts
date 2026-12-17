@@ -7,6 +7,11 @@ export interface Account {
   refresh_token: string;
   remark: string;
   status: 'active' | 'inactive' | 'error';
+  sold_status: 'available' | 'sold';
+  sold_at: string | null;
+  sale_order_id: number | null;
+  buyer_name: string | null;
+  buyer_id: string | null;
   last_synced_at: string | null;
   token_refreshed_at: string | null;
   next_token_refresh_at?: number | null;
@@ -128,6 +133,102 @@ export interface ProxyTestResult {
   ip: string;
   latency: number;
   status: 'active' | 'failed';
+}
+
+// ============ 自动发货（闲鱼卡券对接） ============
+export interface SaleOrderItem {
+  id: number;
+  sale_order_id: number;
+  account_id: number | null;
+  account_email: string;
+  seq: number;
+  created_at: string;
+}
+
+export interface SaleOrder {
+  id: number;
+  order_id: string;
+  account_id: number | null;
+  account_email: string;
+  buyer_id: string;
+  buyer_name: string;
+  cookie_id: string;
+  item_id: string;
+  item_detail: string;
+  spec_name: string;
+  spec_value: string;
+  order_amount: string;
+  order_quantity: string;
+  requested_quantity: number;
+  delivered_count: number;
+  delivery_content: string;
+  request_raw: string;
+  request_ip: string;
+  request_count: number;
+  status: 'delivered' | 'revoked';
+  created_at: string;
+  updated_at: string;
+  items?: SaleOrderItem[];
+}
+
+export interface SaleOrderStats {
+  total: number;
+  today: number;
+  revoked: number;
+  soldAccounts: number;
+  availableAccounts: number;
+}
+
+export interface DeliverySettings {
+  enabled: boolean;
+  apiKey: string;
+  separator: string;
+  endpoint: string;
+}
+
+// ============ 登录与安全 ============
+export interface AdminUser {
+  id: number;
+  username: string;
+  totp_enabled: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface AuthStatus {
+  initialized: boolean;
+  authenticated: boolean;
+}
+
+export interface LoginResult {
+  token?: string;
+  needTotp?: boolean;
+  pendingToken?: string;
+  username?: string;
+  user?: AdminUser;
+  usedRecovery?: boolean;
+  remainingRecoveryCodes?: number;
+}
+
+export interface SessionInfo {
+  id: number;
+  token_prefix: string;
+  user_agent: string;
+  device_label: string;
+  ip: string;
+  created_at: number;
+  last_active_at: number;
+  expires_at: number;
+  is_current: boolean;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  webhookUrl: string;
+  notifyDelivery: boolean;
+  notifyAccount: boolean;
+  notifySecurity: boolean;
+  throttleSeconds: number;
 }
 
 export interface FetchMailsResult {
